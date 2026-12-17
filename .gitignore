@@ -2,3 +2,6 @@ venv/
 
 .env
 .wav
+
+reply.wav
+temp.wav

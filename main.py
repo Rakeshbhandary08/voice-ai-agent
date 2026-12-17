@@ -1,8 +1,25 @@
+from dotenv import load_dotenv;
 import sounddevice as sd
-from scipy.io.wavfile import write
+from scipy.io.wavfile import write,read
 import speech_recognition as sr
+from langchain_groq import ChatGroq
+from groq import Groq;
 
-def main():
+load_dotenv();
+
+llm=ChatGroq(model="openai/gpt-oss-20b")
+groq_client=Groq()
+
+#System Prompt
+SYSTEM_PROMPT=""" 
+You are an expert voice agent. You are given the transcript of what
+the user has said using voice.
+Your reply will be converted to audio and played back to the user,
+so speak naturally in short, plain sentences.
+Do not use markdown, tables, bullet points, or emojis.
+"""
+
+def listen():
     fs = 16000
     seconds = 5
 
@@ -17,10 +34,44 @@ def main():
         data = r.record(source)
 
     try:
-        print("You said:", r.recognize_google(data))
+        return r.recognize_google(data)
     except sr.UnknownValueError:
-        print("Couldn't understand that.")
+        return None;
     except sr.RequestError as e:
         print("Speech service error:", e)
+        return None;
 
+#Text to Speech Logic
+def speak(text:str):
+    response=groq_client.audio.speech.create(
+        model="canopylabs/orpheus-v1-english",
+        voice="hannah",
+        input=f"[cheerful] {text}",
+        response_format="wav"
+    )
+
+    response.write_to_file("reply.wav")
+
+    fs,data=read("reply.wav")
+    sd.play(data,fs)
+    sd.wait()
+
+
+    
+def main():
+    stt=listen();
+
+    if not stt:
+        print("Could not understand that")
+        return;
+
+    print("You said ",stt)
+
+    #Invoke the llm with same user question
+    response=llm.invoke([("system",SYSTEM_PROMPT),("human",stt)])
+
+    print("AI REPONSE: ",response.content)
+    speak(response.content)
+
+    
 main()
